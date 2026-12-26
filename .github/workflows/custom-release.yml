@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   build-and-release:
-    runs-on: macos-15
+    # Intel runner is much more readily available than arm64; cross-compile to Apple Silicon.
+    runs-on: macos-15-intel
     timeout-minutes: 350
     defaults:
       run:
@@ -25,6 +26,7 @@ jobs:
       OPENCODE_RUNE_VERSION: "0.0.0-dev-1608.${{ github.run_number }}"
       OPENCODE_RUNE_BUILD_CHANNEL: other
       OPENCODE_RUNE_PROFILE: release-quick
+      OPENCODE_RUNE_TARGET: aarch64-apple-darwin
       OPENCODE_RUNE_APP_NAME: "OpenCode Custom"
       OPENCODE_RUNE_EXECUTABLE: opencode-desktop
       OPENCODE_RUNE_BUNDLE_ID: ai.opencode.desktop.custom
@@ -46,6 +48,7 @@ jobs:
         shell: bash
         run: |
           rustup toolchain install
+          rustup target add aarch64-apple-darwin
           rustc --version
           cargo --version
 
@@ -66,7 +69,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/out" "$OPENCODE_RUNE_SYMBOLS"
           apps/desktop/scripts/set-crate-version.sh "$PWD" "$OPENCODE_RUNE_VERSION"
           apps/desktop/scripts/build-app.sh "$RUNNER_TEMP/app"
-          OPENCODE_RUNE_SMOKE_HEADLESS=1 apps/desktop/scripts/smoke-app.sh "$RUNNER_TEMP/app/OpenCode Custom.app"
 
       - name: Package zip
         shell: bash

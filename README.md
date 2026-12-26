@@ -52,3 +52,10 @@
 ### 8. 构建与打包
 - 自定义版使用 `release-quick` 配置构建，插件通过 `embed-plugins` 嵌入二进制
 - 安装包位置：`~/Applications/OpenCodeCustom.app`
+
+## 自动构建与发布
+
+- 推送到 `custom/dev-1608` 后，GitHub Actions 自动构建 macOS（Apple Silicon）版并发布到 [Releases](https://github.com/oyyxmmd/opencode/releases)
+- 也可在 Actions 页面的 `custom-release` 工作流中手动触发
+- 工作流文件：`.github/workflows/custom-release.yml`
+- 下载 `OpenCodeCustom-macos-arm64.zip` 解压后即为 `OpenCode Custom.app`（ad-hoc 签名，首次打开如被拦截可执行 `xattr -dr com.apple.quarantine "OpenCode Custom.app"`）
