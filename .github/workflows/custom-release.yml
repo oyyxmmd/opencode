@@ -32,7 +32,6 @@ jobs:
       OPENCODE_RUNE_BUNDLE_CLI: "1"
       OPENCODE_RUNE_PGO_USE: "0"
       OPENCODE_RUNE_KEEP_SYMBOLS: "0"
-      OPENCODE_RUNE_SYMBOLS: "${{ runner.temp }}/macos"
     steps:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -60,6 +59,8 @@ jobs:
 
       - name: Build app bundle
         shell: bash
+        env:
+          OPENCODE_RUNE_SYMBOLS: ${{ runner.temp }}/macos
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/out" "$OPENCODE_RUNE_SYMBOLS"
