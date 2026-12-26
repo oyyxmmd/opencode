@@ -31,6 +31,7 @@ export default plugin.defineWindow((ctx) => {
   const Server = ctx.GetService("Server");
   const Terminal = ctx.GetService("Terminal");
   const Browser = ctx.GetService("Browser");
+  const Commands = ctx.GetService("Commands");
   const Layout = ctx.GetService("Layout");
   const Process = ctx.GetService("Process");
   const Workspace = ctx.GetService("Workspace");
@@ -46,21 +47,30 @@ export default plugin.defineWindow((ctx) => {
 
   async function openBrowserPanel(sid?: string): Promise<void> {
     try {
-      if (!Browser || typeof Browser.Available !== "function" || !Browser.Available()) {
-        return;
-      }
       const sessionId = sid || Sessions.Routed()?.id;
       if (!sessionId) {
         return;
       }
-      const tabs = Browser.Tabs(sessionId) || [];
-      const selected = Browser.Selected(sessionId);
-      const target = selected || (tabs.length > 0 ? tabs[tabs.length - 1] : null);
-      if (target) {
-        target.Show({ sessionId });
+      // Prefer focusing an already-open browser tab; then fall back to the built-in
+      // browser plugin's own command (which runs in its permission scope and applies
+      // the default desktop viewport).
+      try {
+        if (Browser && typeof Browser.Available === "function" && Browser.Available()) {
+          const tabs = Browser.Tabs(sessionId) || [];
+          const selected = Browser.Selected(sessionId);
+          const target = selected || (tabs.length > 0 ? tabs[tabs.length - 1] : null);
+          if (target) {
+            target.Show({ sessionId });
+            return;
+          }
+        }
+      } catch (_e) {}
+      if (Commands && typeof Commands.Run === "function" && Commands.Run("browser.open")) {
         return;
       }
-      await Browser.OpenAsync({ url: "about:blank", sessionId });
+      if (Browser && typeof Browser.Available === "function" && Browser.Available()) {
+        await Browser.OpenAsync({ url: "about:blank", sessionId });
+      }
     } catch (e) {
       try {
         Toast.Error("浏览器", String(e));
