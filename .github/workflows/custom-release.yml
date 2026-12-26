@@ -24,7 +24,7 @@ jobs:
         working-directory: packages/desktop
     env:
       OPENCODE_RUNE_VERSION: "0.0.0-dev-1608.${{ github.run_number }}"
-      OPENCODE_RUNE_BUILD_CHANNEL: other
+      OPENCODE_RUNE_BUILD_CHANNEL: local
       OPENCODE_RUNE_PROFILE: release-quick
       OPENCODE_RUNE_TARGET: aarch64-apple-darwin
       OPENCODE_RUNE_APP_NAME: "OpenCode Custom"
