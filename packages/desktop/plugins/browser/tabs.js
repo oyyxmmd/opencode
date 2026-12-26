@@ -111,6 +111,21 @@ function create(deps) {
     // Where the keyboard goes when a new blank tab opens ("address" | "kept").
     const kept = {};
     let opening = null;
+    // Tabs whose default viewport (desktop preset) has been applied once.
+    const defaultedViewport = {};
+
+    function ensureDefaultViewport(tab) {
+        if (tab == null || defaultedViewport[tab.Id]) {
+            return;
+        }
+        defaultedViewport[tab.Id] = true;
+        if (!deviceEnabled || !hasDevice()) {
+            return;
+        }
+        try {
+            getDevice().applyDefault(tab);
+        } catch (_e) {}
+    }
 
     // Direct single-UI-thread writes to the shared global history store (replaces the former
     // process-wide `browser.history` app_half contract).
@@ -195,6 +210,7 @@ function create(deps) {
     function onBrowserChanged(id) {
         const tab = Browser.Get(id);
         if (tab == null) {
+            delete defaultedViewport[id];
             deleteAddressTab(id);
             delete recorded[id];
             delete recordedUrl[id];
@@ -209,6 +225,7 @@ function create(deps) {
             refresh();
             return;
         }
+        ensureDefaultViewport(tab);
         const prev = peekEpoch(id);
         const prevUrl = prev != null ? prev.url : "";
         const curEpoch = epoch(tab);
@@ -275,6 +292,7 @@ function create(deps) {
         opening = keyboard;
         const tab = await Browser.OpenAsync({ url: "about:blank", sessionId: session.id, background: keyboard === "kept" });
         opening = null;
+        ensureDefaultViewport(tab);
         if (tab != null && keyboard === "address") {
             edit(tab);
         } else if (tab != null) {

@@ -636,5 +636,18 @@ module.exports = function (ctx, i18n, popover, refresh) {
         refresh();
     }
 
-    return { isOpen, toggle, render, quickViewports: QUICK_VIEWPORTS, applyQuick };
+    // New tabs default to the desktop preset (1440x900) so debugging starts in desktop mode.
+    function applyDefault(tab) {
+        if (tab == null || tab.Viewport() != null || Math.abs(tab.Zoom() - 1) > 0.001) {
+            return false;
+        }
+        const p = findPreset("desktop");
+        if (p == null) {
+            return false;
+        }
+        tab.SetViewport({ preset: p.id, width: p.width, height: p.height, profile: p.profile });
+        return true;
+    }
+
+    return { isOpen, toggle, render, quickViewports: QUICK_VIEWPORTS, applyQuick, applyDefault };
 };

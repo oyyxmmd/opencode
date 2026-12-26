@@ -30,6 +30,7 @@ export default plugin.defineWindow((ctx) => {
   const Sessions = ctx.GetService("Sessions");
   const Server = ctx.GetService("Server");
   const Terminal = ctx.GetService("Terminal");
+  const Browser = ctx.GetService("Browser");
   const Layout = ctx.GetService("Layout");
   const Process = ctx.GetService("Process");
   const Workspace = ctx.GetService("Workspace");
@@ -42,6 +43,30 @@ export default plugin.defineWindow((ctx) => {
   const customEditors = Store.Value<string[]>("customEditors", []);
   const changed = ctx.CreateSignal();
   let planCollapsed = false;
+
+  async function openBrowserPanel(sid?: string): Promise<void> {
+    try {
+      if (!Browser || typeof Browser.Available !== "function" || !Browser.Available()) {
+        return;
+      }
+      const sessionId = sid || Sessions.Routed()?.id;
+      if (!sessionId) {
+        return;
+      }
+      const tabs = Browser.Tabs(sessionId) || [];
+      const selected = Browser.Selected(sessionId);
+      const target = selected || (tabs.length > 0 ? tabs[tabs.length - 1] : null);
+      if (target) {
+        target.Show({ sessionId });
+        return;
+      }
+      await Browser.OpenAsync({ url: "about:blank", sessionId });
+    } catch (e) {
+      try {
+        Toast.Error("浏览器", String(e));
+      } catch (_e) {}
+    }
+  }
 
   function planProgress(todos: TodoItem[]) {
     const done = todos.filter((t) => t.status === "completed" || t.status === "cancelled").length;
@@ -269,6 +294,25 @@ export default plugin.defineWindow((ctx) => {
                 chevron-down
               </icon>
             </row>
+          </row>
+          <row
+            role="button"
+            label="打开内置浏览器"
+            help="打开内置浏览器"
+            helpSide="bottom"
+            gap={5}
+            align="center"
+            px={8}
+            py={3}
+            radius={6}
+            hover="surface-hover"
+            onPress={() => {
+              openBrowserPanel(props.sessionId);
+            }}
+          >
+            <icon size={18} color="icon-base">
+              globe
+            </icon>
           </row>
           <row
             role="button"
