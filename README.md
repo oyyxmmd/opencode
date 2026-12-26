@@ -55,7 +55,8 @@
 
 ## 自动构建与发布
 
-- 推送到 `custom/dev-1608` 后，GitHub Actions 自动构建 macOS（Apple Silicon）版并发布到 [Releases](https://github.com/oyyxmmd/opencode/releases)
+- 推送到 `custom/dev-1608` 后，GitHub Actions 自动构建 **macOS（Apple Silicon）/ Windows x64 / Linux x64** 三端并发布到 [Releases](https://github.com/oyyxmmd/opencode/releases)
 - 也可在 Actions 页面的 `custom-release` 工作流中手动触发
 - 工作流文件：`.github/workflows/custom-release.yml`
-- 下载 `OpenCodeCustom-macos-arm64.zip` 解压后即为 `OpenCode Custom.app`（ad-hoc 签名，首次打开如被拦截可执行 `xattr -dr com.apple.quarantine "OpenCode Custom.app"`）
+- 产物：`OpenCodeCustom-macos-arm64.zip`、`OpenCodeCustom-windows-x64.zip`、`OpenCodeCustom-linux-x64.AppImage` / `.deb` / `.rpm` / `.tar.zst`、`SHA256SUMS.txt`
+- macOS 版为 ad-hoc 签名，首次打开如被拦截可执行 `xattr -dr com.apple.quarantine "OpenCode Custom.app"`

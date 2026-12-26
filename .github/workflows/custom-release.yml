@@ -1,7 +1,7 @@
 name: custom-release
 
-# Automatically builds the custom macOS (Apple Silicon) app on every push to
-# custom/dev-1608 and publishes it as a GitHub Release zip.
+# Builds the custom app for macOS (Apple Silicon), Windows x64, and Linux x64 on
+# every push to custom/dev-1608, then publishes all assets in one GitHub Release.
 on:
   push:
     branches: [custom/dev-1608]
@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  build-macos:
     # Intel runner is much more readily available than arm64; cross-compile to Apple Silicon.
     runs-on: macos-15-intel
     timeout-minutes: 350
@@ -28,6 +28,7 @@ jobs:
       OPENCODE_RUNE_PROFILE: release-quick
       OPENCODE_RUNE_TARGET: aarch64-apple-darwin
       OPENCODE_RUNE_APP_NAME: "OpenCode Custom"
+      OPENCODE_RUNE_WINDOW_TITLE: "OpenCode Custom"
       OPENCODE_RUNE_EXECUTABLE: opencode-desktop
       OPENCODE_RUNE_BUNDLE_ID: ai.opencode.desktop.custom
       OPENCODE_RUNE_URL_SCHEME: opencode-custom
@@ -81,18 +82,172 @@ jobs:
           test "$arch" = "arm64"
           ZIP="$RUNNER_TEMP/out/OpenCodeCustom-macos-arm64.zip"
           /usr/bin/ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
-          shasum -a 256 "$ZIP" | tee "$ZIP.sha256"
           ls -lh "$ZIP"
 
-      - name: Upload workflow artifact
+      - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenCodeCustom-macos-arm64-${{ github.run_number }}
-          path: |
-            ${{ runner.temp }}/out/OpenCodeCustom-macos-arm64.zip
-            ${{ runner.temp }}/out/OpenCodeCustom-macos-arm64.zip.sha256
+          name: macos-arm64
+          path: ${{ runner.temp }}/out/OpenCodeCustom-macos-arm64.zip
           retention-days: 30
           compression-level: 0
+
+  build-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    defaults:
+      run:
+        working-directory: packages/desktop
+    env:
+      OPENCODE_RUNE_VERSION: "0.0.0-dev-1608.${{ github.run_number }}"
+      OPENCODE_RUNE_BUILD_CHANNEL: local
+      OPENCODE_RUNE_PROFILE: release-quick
+      OPENCODE_RUNE_APP_NAME: "OpenCode Custom"
+      OPENCODE_RUNE_BUNDLE_ID: ai.opencode.desktop.custom
+      OPENCODE_RUNE_URL_SCHEME: opencode-custom
+      OPENCODE_RUNE_BUNDLE_CLI: "1"
+      OPENCODE_RUNE_BUNDLE_ASSETS: "1"
+      OPENCODE_RUNE_PGO_USE: "0"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          sparse-checkout: |
+            /.gitignore
+            /packages/desktop/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        shell: bash
+        run: rustup toolchain install
+
+      - name: Install Linux build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake pkg-config nasm binutils zstd jq \
+            libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libdbus-1-dev \
+            libudev-dev libssl-dev rpm squashfs-tools
+          bash scripts/setup-linux-zig-cc.sh --glibc 2.31 --mode desktop
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          key: custom-release-macos-arm64-linux
+          workspaces: packages/desktop -> target
+          cache-workspace-crates: true
+          cache-on-failure: true
+
+      - name: Build and package Linux desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/raw" "$RUNNER_TEMP/out"
+          apps/desktop/scripts/set-crate-version.sh "$PWD" "$OPENCODE_RUNE_VERSION"
+          cargo build --locked -p opencode-desktop --profile "$OPENCODE_RUNE_PROFILE"
+          OPENCODE_RUNE_MAX_GLIBC=2.31 OPENCODE_LINUX_REQUIRE_ZST=1 \
+            bash apps/desktop/scripts/package-linux.sh "target/$OPENCODE_RUNE_PROFILE/opencode-desktop" "$RUNNER_TEMP/raw"
+          stem="$RUNNER_TEMP/raw/OpenCode-Rune-$OPENCODE_RUNE_VERSION-linux-x64"
+          cp "$stem.AppImage" "$RUNNER_TEMP/out/OpenCodeCustom-linux-x64.AppImage"
+          cp "$stem.deb" "$RUNNER_TEMP/out/OpenCodeCustom-linux-amd64.deb"
+          cp "$stem.rpm" "$RUNNER_TEMP/out/OpenCodeCustom-linux-x86_64.rpm"
+          cp "$stem.tar.zst" "$RUNNER_TEMP/out/OpenCodeCustom-linux-x64.tar.zst"
+          ls -lh "$RUNNER_TEMP/out"
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: |
+            ${{ runner.temp }}/out/OpenCodeCustom-linux-x64.AppImage
+            ${{ runner.temp }}/out/OpenCodeCustom-linux-amd64.deb
+            ${{ runner.temp }}/out/OpenCodeCustom-linux-x86_64.rpm
+            ${{ runner.temp }}/out/OpenCodeCustom-linux-x64.tar.zst
+          retention-days: 30
+          compression-level: 0
+
+  build-windows:
+    runs-on: windows-2025
+    timeout-minutes: 350
+    defaults:
+      run:
+        working-directory: packages/desktop
+    env:
+      OPENCODE_RUNE_VERSION: "0.0.0-dev-1608.${{ github.run_number }}"
+      OPENCODE_RUNE_BUILD_CHANNEL: local
+      OPENCODE_RUNE_WINDOW_TITLE: "OpenCode Custom"
+      OPENCODE_RUNE_BUNDLE_ID: ai.opencode.desktop.custom
+      OPENCODE_RUNE_URL_SCHEME: opencode-custom
+      OPENCODE_RUNE_BUNDLE_CLI: "1"
+      OPENCODE_RUNE_PGO_USE: "0"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          sparse-checkout: |
+            /.gitignore
+            /packages/desktop/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          key: custom-release-macos-arm64-windows
+          workspaces: packages/desktop -> target
+          cache-workspace-crates: true
+          cache-on-failure: true
+
+      - name: Stamp Windows crate version
+        shell: bash
+        run: apps/desktop/scripts/set-crate-version.sh "$PWD" "$OPENCODE_RUNE_VERSION"
+
+      - name: Build and package Windows desktop
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $raw = Join-Path $env:RUNNER_TEMP 'raw'
+          $out = Join-Path $env:RUNNER_TEMP 'out'
+          New-Item -ItemType Directory -Force -Path $raw, $out | Out-Null
+          apps/installer/scripts/package.ps1 -Out $raw -Arch x64 -Profile release-thin -NoPgo -StageOnly
+          [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $raw 'stage'), (Join-Path $out 'OpenCodeCustom-windows-x64.zip'), [IO.Compression.CompressionLevel]::Optimal, $false)
+          Get-ChildItem -Path $out | Select-Object Name, Length
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: ${{ runner.temp }}/out/OpenCodeCustom-windows-x64.zip
+          retention-days: 30
+          compression-level: 0
+
+  publish:
+    needs: [build-macos, build-linux, build-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum OpenCodeCustom-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ls -lh
 
       - name: Publish GitHub Release
         shell: bash
@@ -102,30 +257,32 @@ jobs:
           TAG: custom-build-${{ github.run_number }}
         run: |
           set -euo pipefail
-          OUT="$RUNNER_TEMP/out"
           SHORT_SHA=${GITHUB_SHA::7}
           TITLE="OpenCode Custom build ${GITHUB_RUN_NUMBER} (${SHORT_SHA})"
           NOTES=$(cat <<EOF
-          OpenCode Custom macOS (Apple Silicon) 自动构建。
+          OpenCode Custom 自动构建（macOS / Windows / Linux 三端）。
 
           - 版本：\`${OPENCODE_RUNE_VERSION}\`
           - 提交：\`${GITHUB_SHA}\`
           - 分支：\`custom/dev-1608\`（release-quick，内置自定义插件）
 
-          ### 安装
-          1. 下载 \`OpenCodeCustom-macos-arm64.zip\` 并解压。
-          2. 将 \`OpenCode Custom.app\` 拖入 Applications / ~/Applications。
-          3. 应用为 ad-hoc 签名；若 macOS 提示已损坏或无法验证，执行：
-             \`xattr -dr com.apple.quarantine "OpenCode Custom.app"\`
+          ### 下载
+          - macOS（Apple Silicon）：\`OpenCodeCustom-macos-arm64.zip\`（解压后为 \`OpenCode Custom.app\`）
+          - Windows x64：\`OpenCodeCustom-windows-x64.zip\`（解压后运行 \`opencode-desktop.exe\`）
+          - Linux x64：\`OpenCodeCustom-linux-x64.AppImage\` / \`.deb\` / \`.rpm\` / \`.tar.zst\`
+          - 校验：\`SHA256SUMS.txt\`
 
-          SHA-256 见 \`.zip.sha256\` 资源。
+          ### 注意
+          - 构建未做正式签名：macOS 若提示无法验证，执行 \`xattr -dr com.apple.quarantine "OpenCode Custom.app"\`。
+          - Windows 若 SmartScreen 提示，选择「更多信息 → 仍要运行」。
+          - Linux AppImage 先 \`chmod +x\`；deb 用 \`sudo dpkg -i\`，rpm 用 \`sudo rpm -i\`；tar.zst 解压后运行 \`bin/opencode-dev-local\`。
           EOF
           )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
-            gh release upload "$TAG" "$OUT/OpenCodeCustom-macos-arm64.zip" "$OUT/OpenCodeCustom-macos-arm64.zip.sha256" --clobber
+            gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" "$OUT/OpenCodeCustom-macos-arm64.zip" "$OUT/OpenCodeCustom-macos-arm64.zip.sha256" \
+            gh release create "$TAG" dist/* \
               --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --latest
           fi
           echo "Release: https://github.com/$GH_REPO/releases/tag/$TAG"
