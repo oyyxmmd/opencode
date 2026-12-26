@@ -335,6 +335,14 @@ pub fn shown_todos(host: &dyn TodosHost, id: &str) -> Vec<Todo> {
     shown_todos_rc(host, id).to_vec()
 }
 
+/// Every todo of the session's latest completed `todowrite` call, including a finished plan, for
+/// readouts that show the whole plan and its progress even when the session is idle or offline.
+/// The transcript is the source of truth; no server request is involved.
+pub fn plan_todos(host: &dyn TodosHost, id: &str) -> Vec<Todo> {
+    let Some(t) = host.transcript(id) else { return Vec::new() };
+    session_todos(t, host.session_revert(id))
+}
+
 /// Seconds a finished todo's fill takes to close.
 pub const CLOSE: f32 = 0.4;
 /// How far the fill springs past full.

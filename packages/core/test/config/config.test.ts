@@ -2568,4 +2568,30 @@ describe("Config", () => {
       }),
     ),
   )
+
+  it.live("writes and clears experimental.todo through config.update", () =>
+    Effect.acquireDisposable(Effect.promise(() => tmpdir())).pipe(
+      Effect.flatMap((tmp) => {
+        const global = path.join(tmp.path, "global")
+        const project = path.join(tmp.path, "project")
+        return Effect.promise(() => fs.mkdir(project, { recursive: true })).pipe(
+          Effect.andThen(
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              yield* config.update!({ experimental: { todo: true } })
+              const afterFirst = JSON.parse(
+                yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8")),
+              )
+              expect(afterFirst).toEqual({ experimental: { todo: true } })
+              yield* config.update!({ experimental: { todo: null } })
+              const afterSecond = JSON.parse(
+                yield* Effect.promise(() => fs.readFile(path.join(global, "opencode.jsonc"), "utf8")),
+              )
+              expect(afterSecond).toEqual({ experimental: {} })
+            }).pipe(Effect.provide(testLayer(project, global))),
+          ),
+        )
+      }),
+    ),
+  )
 })

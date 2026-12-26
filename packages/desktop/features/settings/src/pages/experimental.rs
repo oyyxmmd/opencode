@@ -29,6 +29,35 @@ pub enum McpAppsEvent {
     Saved { server: ServerKey },
 }
 
+/// Explicit save state machine for the server-backed `todo` toggle.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum TodoState {
+    #[default]
+    Idle,
+    Saving {
+        server: ServerKey,
+        optimistic: bool,
+    },
+}
+
+pub enum TodoEvent {
+    Toggle { server: ServerKey, value: bool },
+    Saved { server: ServerKey },
+}
+
+pub fn step_todo(state: &mut TodoState, event: TodoEvent) {
+    match event {
+        TodoEvent::Toggle { server, value } => {
+            *state = TodoState::Saving { server, optimistic: value };
+        }
+        TodoEvent::Saved { server } => {
+            if matches!(state, TodoState::Saving { server: s, .. } if *s == server) {
+                *state = TodoState::Idle;
+            }
+        }
+    }
+}
+
 pub fn step_mcp_apps(state: &mut McpAppsState, event: McpAppsEvent) {
     match event {
         McpAppsEvent::Toggle { server, value } => {
@@ -80,6 +109,44 @@ fn toggle_mcp_apps(host: &mut dyn SettingsHost) {
     });
 }
 
+/// The todowrite tool runs on native desktop only, when the active server can be configured.
+pub fn todo_visible(s: &dyn SettingsHost) -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = s;
+        false
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        s.can_write() && s.todo_flag(&s.active_server_key()).is_some()
+    }
+}
+
+fn todo_checked(s: &dyn SettingsHost, server: &ServerKey) -> bool {
+    if let TodoState::Saving { server: saving, optimistic } = &s.settings_pages().todo
+        && *saving == *server
+    {
+        return *optimistic;
+    }
+    s.todo_flag(server) == Some(true)
+}
+
+fn toggle_todo(host: &mut dyn SettingsHost) {
+    if !host.can_write() {
+        return;
+    }
+    let server = host.active_server_key();
+    let next = !todo_checked(host, &server);
+    step_todo(
+        &mut host.settings_pages_mut().todo,
+        TodoEvent::Toggle { server: server.clone(), value: next },
+    );
+    host.spawn_job(SettingsJob::ForServer {
+        server: server.clone(),
+        request: SettingsRequest::SetTodo { key: server, value: next },
+    });
+}
+
 const fn exp_switch(
     target: &'static str,
     control: &'static str,
@@ -124,6 +191,21 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         );
         let insert_at = usize::from(rows.first().is_some_and(|(k, _)| *k == "settings-question-composer"));
         rows.insert(insert_at, ("settings-mcp-apps", row));
+    }
+    if todo_visible(s) {
+        let server = s.active_server_key();
+        let checked = todo_checked(s, &server);
+        let control = crate::switch(p, "todo-switch", checked)
+            .on_press(|host: &mut H| toggle_todo(host));
+        let row = crate::setting(
+            p,
+            "settings-todo",
+            t!("rune.settings.experimental.row.todo.title"),
+            t!("rune.settings.experimental.row.todo.description"),
+            control,
+        );
+        let insert_at = usize::from(rows.first().is_some_and(|(k, _)| *k == "settings-question-composer"));
+        rows.insert(insert_at, ("settings-todo", row));
     }
     let developer = s.developer_section(p).map(|section| super::revealable(s, p, "record-glitches", 0.0, section));
     let body = col()

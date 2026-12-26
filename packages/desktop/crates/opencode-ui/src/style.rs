@@ -823,6 +823,57 @@ pub fn rainbow_text_color(idx: usize, dark: bool) -> Color {
     if dark { rune::oklch_mapped(0.72, 0.18, hue) } else { rune::oklch_mapped(0.55, 0.16, hue) }
 }
 
+/// Running-session title with a flowing rainbow ("color marquee"): the text stays still while a
+/// custom GPU shader recolors each glyph by its horizontal position and `u_rune.time`, so the
+/// rainbow bands drift across the title. Falls back to static per-character rainbow spans when
+/// the shader cannot run.
+pub fn rainbow_marquee(title: &str, font: TextStyle, dark: bool, fade: f32) -> El {
+    const RAINBOW_SHADER: &str = r#"
+@fragment
+fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
+    let src = rune_sample_srgb(in.uv);
+    if (src.a <= 0.0001) {
+        return vec4<f32>(0.0);
+    }
+    let dark = rune_param(0u);
+    let hue = (in.uv.x * 1.1 - u_rune.time * 0.33) * 6.2831853;
+    let base = mix(0.52, 0.68, dark);
+    let amp = mix(0.30, 0.34, dark);
+    let rgb = vec3<f32>(base) + vec3<f32>(amp) * cos(hue + vec3<f32>(0.0, 2.0943951, 4.1887902));
+    return rune_from_srgb(vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), src.a));
+}
+"#;
+    let spans: Vec<rune::Span> = title
+        .char_indices()
+        .enumerate()
+        .map(|(i, (start, ch))| {
+            rune::Span::new(start, start + ch.len_utf8()).color(rainbow_text_color(i, dark))
+        })
+        .collect();
+    let shader = rune::ElementShader::new(rune::ShaderSpec::new(RAINBOW_SHADER))
+        .uniform_f32(if dark { 1.0 } else { 0.0 })
+        .with_clock();
+    let t = rune::text(title)
+        .font(font)
+        .color(rainbow_text_color(0, dark))
+        .spans(spans)
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .truncate_fade_width(0.0)
+        .shader(shader)
+        .a11y_hidden()
+        .dir(rune::Direction::Auto);
+    el()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .h_full()
+        .center_y()
+        .clip_fade_x_linear(0.0, fade)
+        .child(t)
+}
+
 /// Per-dot rainbow Soft Radar: a 5×5 grid of 2-unit dots (3-unit pitch, 16-unit view) where each
 /// dot's hue is derived from its grid position so the sweep glows in multiple colours.
 fn rainbow_color(col: usize, row: usize, level: f32, dark: bool) -> Color {

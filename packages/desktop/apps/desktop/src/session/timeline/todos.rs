@@ -105,6 +105,12 @@ impl App {
     pub fn shown_todos(&self, id: &str) -> Vec<Todo> {
         split::todos_shown(self, id)
     }
+
+    /// Every todo of session `id`'s latest completed `todowrite` call, including a finished
+    /// plan, read from the loaded transcript (the header plan window's data source).
+    pub fn plan_todos(&self, id: &str) -> Vec<Todo> {
+        split::todos_plan(self, id)
+    }
 }
 
 pub fn rest(s: &App, keep: &dyn Fn(&str) -> bool) {

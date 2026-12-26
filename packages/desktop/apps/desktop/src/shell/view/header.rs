@@ -436,7 +436,10 @@ fn header_in_with_toggle(
         .no_window_drag()
         .children(status_el)
         .children(find_el.map(|bar| bar.shrink().min_w(0.0)))
-        .children(slots)
+        // Plugin slots site in the 48 pt header row; a slot taller than the row (the plan
+        // progress window) shrinks to the row height instead of stretching the actions row
+        // and centring its children out of the bar.
+        .children(slots.into_iter().map(|slot| row().h(28.0).center_y().child(row().self_start().child(slot))))
         // Pulled back over its gap, so with the side region open it takes no room at all: the
         // actions end 12 from the header's end, as Desktop's do.
         .children(s.fixture_run.stage.is_none().then(|| {

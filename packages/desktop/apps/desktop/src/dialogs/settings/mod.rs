@@ -204,6 +204,31 @@ impl SettingsHost for App {
         }
     }
 
+    fn todo_flag(&self, server: &ServerKey) -> Option<bool> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            crate::session::meta::flags::server_flag_state(self, server, "todo")
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = server;
+            None
+        }
+    }
+
+    fn on_todo_changed(&mut self, server: &ServerKey, enabled: Option<bool>, tx: &mut Tx) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if let Some(on) = enabled {
+                crate::session::meta::flags::set_cached_server_flag(self, server, "todo", on);
+            }
+            crate::session::meta::flags::connection_replaced(self, server);
+            tx.instant();
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = (server, enabled, tx);
+    }
+
     fn on_mcp_apps_changed(&mut self, server: &ServerKey, enabled: Option<bool>, tx: &mut Tx) {
         #[cfg(not(target_arch = "wasm32"))]
         {

@@ -6,64 +6,11 @@ interface TodoItem {
   status: string;
 }
 
-const TODO_RE = /"todos"\s*:\s*(\[[\s\S]*?\])\s*[,}]/;
-
-function normalizeTodos(arr: any[]): TodoItem[] {
-  return arr
-    .filter((x) => x && typeof x === "object" && typeof x.content === "string")
-    .map((x) => ({ content: String(x.content), status: String(x.status || "pending") }));
-}
-
-function parseTodosFromInput(input: any): TodoItem[] | null {
-  if (input == null) return null;
-  const sources: any[] = [];
-  if (typeof input === "string") sources.push(input);
-  else if (typeof input === "object") {
-    if (Array.isArray(input.todos)) return normalizeTodos(input.todos);
-    if (typeof input.code === "string") sources.push(input.code);
-    if (typeof input.input === "string") sources.push(input.input);
-    if (input.input && typeof input.input === "object" && Array.isArray(input.input.todos)) {
-      return normalizeTodos(input.input.todos);
-    }
-    sources.push(JSON.stringify(input));
-  }
-  for (const s of sources) {
-    const m = String(s).match(TODO_RE);
-    if (m) {
-      try {
-        const arr = JSON.parse(m[1]);
-        if (Array.isArray(arr)) return normalizeTodos(arr);
-      } catch {}
-    }
-  }
-  return null;
-}
-
 function fmtTok(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "0";
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(2) + "M";
   if (n >= 1000) return (n / 1000).toFixed(1) + "k";
   return String(Math.round(n));
-}
-
-function messageList(res: any): any[] {
-  const body = res?.json ?? res?.data ?? res;
-  const data = Array.isArray(body) ? body : body?.data;
-  return Array.isArray(data) ? data.slice().reverse() : [];
-}
-
-function extractPlan(messages: any[]): TodoItem[] {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (!m || m.type !== "assistant" || !Array.isArray(m.content)) continue;
-    for (let j = m.content.length - 1; j >= 0; j--) {
-      const c = m.content[j];
-      if (!c || c.type !== "tool" || c.name !== "todowrite") continue;
-      const todos = parseTodosFromInput(c.state?.input ?? c.state ?? c);
-      if (todos) return todos;
-    }
-  }
-  return [];
 }
 
 function pill(label: string, value: string, color: Color, tip?: string): UiNode {
@@ -95,67 +42,6 @@ export default plugin.defineWindow((ctx) => {
   const customEditors = Store.Value<string[]>("customEditors", []);
   const changed = ctx.CreateSignal();
   let planCollapsed = false;
-
-  // Latest message list per session, fetched for the plan/todo panel.
-  // Throttled: at most one fetch per 700ms per session while messages keep changing.
-  const PLAN_FETCH_MIN_MS = 700;
-  const sessionData = new Map<string, { key: string; messages: any[]; fetchedAt: number }>();
-  const inFlight = new Set<string>();
-  const retryTimer = new Map<string, number>();
-
-  function ensureMessages(sid: string | undefined): { key: string; messages: any[] } {
-    if (!sid) return { key: "", messages: [] };
-    const session = Sessions.Get(sid);
-    const version = session?.messagesVersion ?? session?.version ?? 0;
-    const key = `${sid}:${version}`;
-    const hit = sessionData.get(sid);
-    if (hit && hit.key === key) return { key, messages: hit.messages };
-    if (inFlight.has(sid)) return hit ? { key, messages: hit.messages } : { key, messages: [] };
-    const now = Date.now();
-    const since = now - (hit?.fetchedAt ?? 0);
-    if (hit && since < PLAN_FETCH_MIN_MS) {
-      if (!retryTimer.has(sid)) {
-        const timer = setTimeout(() => {
-          retryTimer.delete(sid);
-          changed.Fire();
-        }, PLAN_FETCH_MIN_MS - since);
-        retryTimer.set(sid, timer);
-        task.signal.addEventListener(
-          "abort",
-          () => {
-            clearTimeout(timer);
-            retryTimer.delete(sid);
-          },
-          { once: true }
-        );
-      }
-      return { key, messages: hit.messages };
-    }
-    inFlight.add(sid);
-    task.spawn(async () => {
-      try {
-        const res: any = await Server.RequestAsync<any>(
-          "GET",
-          `/api/session/${encodeURIComponent(sid)}/message?limit=200`,
-          null,
-          { timeout: 8 }
-        );
-        let messages = res?.ok ? messageList(res) : [];
-        if (res?.ok && messages.length === 0 && typeof res?.text === "string" && res.text.length > 0) {
-          try {
-            messages = messageList({ json: JSON.parse(res.text) });
-          } catch {}
-        }
-        sessionData.set(sid, { key, messages, fetchedAt: Date.now() });
-      } catch {
-        sessionData.set(sid, { key, messages: hit?.messages ?? [], fetchedAt: Date.now() });
-      } finally {
-        inFlight.delete(sid);
-        changed.Fire();
-      }
-    });
-    return hit ? { key, messages: hit.messages } : { key, messages: [] };
-  }
 
   function planProgress(todos: TodoItem[]) {
     const done = todos.filter((t) => t.status === "completed" || t.status === "cancelled").length;
@@ -190,17 +76,30 @@ export default plugin.defineWindow((ctx) => {
   });
 
   // ---- Top-right plan progress (session.header slot) ----
+  // The host passes the session's latest `todowrite` plan straight from the transcript
+  // (`planTodos`), so the window renders offline and in fixtures without a server request.
+  function planFromProps(raw: any): TodoItem[] {
+    if (!Array.isArray(raw)) return [];
+    const out: TodoItem[] = [];
+    for (const item of raw) {
+      if (!item || typeof item.content !== "string" || !item.content) continue;
+      out.push({ content: item.content, status: String(item.status || "pending") });
+    }
+    return out;
+  }
+
   ctx.AddSlot({
     id: "plan",
     at: "session.header",
-    render: (view, props) => {
+    render: (view, props: any) => {
       if (!props.active || props.compact) return null;
-      const data = ensureMessages(props.sessionId);
-      const todos = extractPlan(data.messages);
+      const todos = planFromProps(props.planTodos);
       const { done, total, current } = planProgress(todos);
       if (total === 0) return null;
       const pct = Math.round((done / total) * 100);
-      return view.Memo(`plan-${props.sessionId}`, `${changed.Version()}:${planCollapsed}:${data.key}:${todos.length}:${done}:${current?.content ?? ""}`, () => (
+      const planKey = `plan-${props.sessionId}`;
+      const sig = `${todos.length}:${done}:${current?.content ?? ""}:${todos.map((t) => t.content + "/" + t.status).join("|")}`;
+      return view.Memo(planKey, `${changed.Version()}:${planCollapsed}:${sig}`, () =>
         planCollapsed ? (
           <row
             key="plan-collapsed"
@@ -231,62 +130,62 @@ export default plugin.defineWindow((ctx) => {
             </icon>
           </row>
         ) : (
-        <col gap={3} px={8} py={5} radius={8} fill="surface-1" border="border-weak" borderWidth={1}>
-          <row gap={6} align="center">
-            <text size={11} weight="semibold" color="text-weak">
-              计划进度
-            </text>
-            <text size={11} color="text-faint">
-              {done}/{total}
-            </text>
-            <text size={11} weight="semibold" color={pct === 100 ? "status-success" : "text-interactive"}>
-              {pct}%
-            </text>
-            <row
-              key="plan-collapse"
-              role="button"
-              label="收起计划进度"
-              px={4}
-              py={2}
-              radius={4}
-              hover="surface-hover"
-              onPress={() => {
-                planCollapsed = true;
-                changed.Fire();
-              }}
-            >
-              <icon size={12} color="icon-weak">
-                outline-chevron-down
-              </icon>
-            </row>
-          </row>
-          {current ? (
-            <text size={11} color="text-muted" truncate>
-              ▸ {current.content}
-            </text>
-          ) : null}
-          <col gap={1} maxH={260} scrollY w="full">
-            {todos.map((t, i) => (
-              <text
-                key={`todo-${i}`}
-                size={11}
-                color={
-                  t.status === "completed"
-                    ? "status-success"
-                    : t.status === "in_progress"
-                      ? "text-interactive"
-                      : "text-faint"
-                }
-                truncate
-              >
-                {t.status === "completed" ? "✓ " : t.status === "in_progress" ? "◐ " : "○ "}
-                {t.content}
+          <col key="plan-open" gap={3} px={8} py={5} radius={8} fill="surface-1" border="border-weak" borderWidth={1} onPress={() => {}} h={133}>
+            <row gap={6} align="center">
+              <text size={11} weight="semibold" color="text-weak">
+                计划进度
               </text>
-            ))}
+              <text size={11} color="text-faint">
+                {done}/{total}
+              </text>
+              <text size={11} weight="semibold" color={pct === 100 ? "status-success" : "text-interactive"}>
+                {pct}%
+              </text>
+              <row
+                key="plan-collapse"
+                role="button"
+                label="收起计划进度"
+                px={4}
+                py={2}
+                radius={4}
+                hover="surface-hover"
+                onPress={() => {
+                  planCollapsed = true;
+                  changed.Fire();
+                }}
+              >
+                <icon size={12} color="icon-weak" rotate={180}>
+                  outline-chevron-down
+                </icon>
+              </row>
+            </row>
+            {current ? (
+              <text size={11} color="text-muted" truncate>
+                ▸ {current.content}
+              </text>
+            ) : null}
+            <col gap={1} maxH={260} scrollY w="full" align="start">
+              {todos.map((t, i) => (
+                <text
+                  key={`todo-${i}`}
+                  size={11}
+                  color={
+                    t.status === "completed"
+                      ? "status-success"
+                      : t.status === "in_progress"
+                        ? "text-interactive"
+                        : "text-faint"
+                  }
+                  truncate
+                >
+                  {t.status === "completed" ? "✓ " : t.status === "in_progress" ? "◐ " : "○ "}
+                  {t.content}
+                </text>
+              ))}
+            </col>
           </col>
-        </col>
         )
-      ));
+      );
     },
   });
 

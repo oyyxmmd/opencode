@@ -309,6 +309,16 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs<'_>) -> Vec<Ent
             "mcp apps interactive views ui tools widgets",
         );
     }
+    if pages::experimental::todo_visible(s) {
+        add(
+            Page::Experimental,
+            "settings-todo",
+            key!("rune.settings.experimental.row.todo.title"),
+            None,
+            Some(key!("rune.settings.experimental.row.todo.description")),
+            "todo todowrite experimental task plan checklist",
+        );
+    }
     add(Page::Experimental, "record-glitches", key!("rune.settings.developer.rewind.title"), Some(key!("rune.settings.developer.title")), None, "glitch record frames developer");
     for (tab, id, title, keywords) in [
         (ExtensionsTab::Mcps, "mcps", t!("settings.extensions.tab.mcps"), "model context protocol tools"),

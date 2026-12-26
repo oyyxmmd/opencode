@@ -251,6 +251,21 @@ pub(super) fn todos_shown(s: &App, id: &str) -> Vec<Todo> {
     }
 }
 
+/// Every todo of session `id`'s latest completed `todowrite` call (finished plans included),
+/// for the header plan window. Reads the loaded transcript only; never touches the network.
+pub(crate) fn todos_plan(s: &App, id: &str) -> Vec<Todo> {
+    #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
+    {
+        (eager_module().todos_plan)(s, id)
+    }
+    #[cfg(all(target_arch = "wasm32", rune_wasm_split))]
+    if let Some(m) = ready_module(s) {
+        (m.todos_plan)(s, id)
+    } else {
+        unloaded::plan_todos(s, id)
+    }
+}
+
 pub(super) fn todos_rest(s: &App, keep: &dyn Fn(&str) -> bool) {
     #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
     (eager_module().todos_rest)(s, keep);

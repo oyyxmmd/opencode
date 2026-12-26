@@ -167,6 +167,20 @@ fn parse_todos(input: &Value) -> Vec<Todo> {
         .collect()
 }
 
+/// Every todo of the session's latest completed `todowrite` call (a finished plan included),
+/// read straight from the loaded transcript without server requests. Used by the header plan
+/// window, which must render offline and in fixtures as well as live.
+pub(super) fn plan_todos(s: &App, id: &str) -> Vec<Todo> {
+    let _paused = Paused::new();
+    let Some(transcript) = Tracked::untracked(&s.transcripts).get(id) else {
+        return Vec::new();
+    };
+    let revert = s.session_untracked(id).and_then(SessionInfo::revert);
+    latest_todowrite(transcript, revert)
+        .map(|tool| parse_todos(&tool.payload.input()))
+        .unwrap_or_default()
+}
+
 /// Returns active unfinished todos for a running session without loading `session_overlays` or
 /// forming `<App as TodosHost>`. Reuses `SeenEmpty` to return immediately on unchanged empty
 /// transcripts; on a cache miss for a running session, scans backwards to the latest completed

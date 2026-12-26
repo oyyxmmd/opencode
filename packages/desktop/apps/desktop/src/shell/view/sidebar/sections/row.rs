@@ -427,6 +427,10 @@ fn build_pill(
     };
     let make_label = || {
         let label_ink = busy_color.unwrap_or(ink);
+        if busy {
+            // Running sessions get a flowing rainbow title (color marquee).
+            return session_view::style::rainbow_marquee(&m.face.title, font, p.dark, TITLE_FADE);
+        }
         let t = text(m.face.title.clone()).font(font).color(label_ink);
         let t = if busy_color.is_none() && !highlighted { t.group_color(p.text) } else { t };
         t.grow(1.0).shrink().a11y_hidden().dir(rune::Direction::Auto)

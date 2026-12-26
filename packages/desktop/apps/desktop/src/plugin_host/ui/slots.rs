@@ -8,6 +8,8 @@
 use std::borrow::Cow;
 use std::hash::{Hash, Hasher};
 
+use crate::session::timeline::todos;
+
 use opencode_plugin_spec::SlotName;
 use opencode_ui::virtual_key::with_stack_key_parts;
 use rune::{El, el};
@@ -268,6 +270,10 @@ pub(super) fn active_context(app: &App) -> (&str, Option<Cow<'_, str>>) {
 /// What plugins put in session shell slot `name` (e.g. `session.header`): `active` for the
 /// routed session, `compact` in a narrow header. Returns each rendered slot paired with its
 /// declared `order` so native host triggers can interleave cleanly around third-party slots.
+///
+/// `session.header` also receives the session's latest `todowrite` plan as `planTodos`, read
+/// straight from the loaded transcript so header slots (the plan progress window) render offline
+/// and in fixtures as well as live, with no server request.
 pub fn slot_with_orders(
     app: &App,
     p: &Pal,
@@ -289,14 +295,44 @@ pub fn slot_with_orders(
     } else {
         ""
     };
-    let ph = hash_of(&(active_server.as_str(), session, directory, active, compact, true));
+    let plan = (name == "session.header")
+        .then(|| app.plan_todos(session))
+        .unwrap_or_default();
+    let plan_ver = {
+        let mut h = std::hash::DefaultHasher::new();
+        for todo in &plan {
+            todo.content.hash(&mut h);
+            (todo.status as u8).hash(&mut h);
+        }
+        h.finish()
+    };
+    let ph = hash_of(&(active_server.as_str(), session, directory, active, compact, true, plan_ver));
     let props = || {
+        let plan_data = (!plan.is_empty()).then(|| {
+            Data::List(
+                plan.iter()
+                    .map(|todo| {
+                        let status = match todo.status {
+                            todos::Status::InProgress => "in_progress",
+                            todos::Status::Completed => "completed",
+                            todos::Status::Cancelled => "cancelled",
+                            todos::Status::Pending => "pending",
+                        };
+                        map([
+                            ("content", Data::String(todo.content.clone())),
+                            ("status", Data::String(status.to_owned())),
+                        ])
+                    })
+                    .collect(),
+            )
+        });
         map([
             ("sessionId", Data::String(session.to_owned())),
             ("directory", Data::String(directory.to_owned())),
             ("active", Data::Bool(active)),
             ("compact", Data::Bool(compact)),
             ("shown", Data::Bool(true)),
+            ("planTodos", plan_data.unwrap_or(Data::Nil)),
         ])
     };
     render_ordered_pairs(app, p, found, |id| format!("slot:{name}:{id}:{session}"), ph, props, |_, _, built| built)

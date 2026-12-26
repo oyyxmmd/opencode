@@ -108,6 +108,10 @@ pub enum SettingsRequest {
         key: ServerKey,
         value: bool,
     },
+    SetTodo {
+        key: ServerKey,
+        value: bool,
+    },
     LoadGoUsage {
         key: ServerKey,
         active_dir: Option<String>,
@@ -156,6 +160,13 @@ pub enum PluginUpdateResult {
 /// Failure when toggling the server's `experimental.mcp_apps` flag.
 #[derive(Clone, Debug)]
 pub enum McpAppsSaveError {
+    Wire(WireError),
+    Overridden,
+}
+
+/// Failure when toggling the server's `experimental.todo` flag.
+#[derive(Clone, Debug)]
+pub enum TodoSaveError {
     Wire(WireError),
     Overridden,
 }
@@ -238,6 +249,11 @@ pub enum SettingsReply {
         key: ServerKey,
         value: bool,
         outcome: Result<(), McpAppsSaveError>,
+    },
+    TodoSaved {
+        key: ServerKey,
+        value: bool,
+        outcome: Result<(), TodoSaveError>,
     },
     GoUsageLoaded {
         key: ServerKey,
@@ -466,6 +482,27 @@ pub async fn execute_request(srv: &Server, request: SettingsRequest) -> Settings
             };
             SettingsReply::McpAppsSaved { key, value, outcome }
         }
+        SettingsRequest::SetTodo { key, value } => {
+            let outcome = if let Err(e) = srv.write(
+                "PATCH",
+                "/api/experimental/config",
+                Some(json!({ "experimental": { "todo": value } })),
+            ).await {
+                Err(TodoSaveError::Wire(e))
+            } else if let Err(e) = srv.write("POST", "/api/location/reload", None).await {
+                Err(TodoSaveError::Wire(e))
+            } else {
+                match srv.flags(None).await {
+                    opencode_kit::client::FlagsOutcome::Loaded { flags, .. }
+                        if (flags.get("todo").copied() == Some(true)) != value =>
+                    {
+                        Err(TodoSaveError::Overridden)
+                    }
+                    _ => Ok(()),
+                }
+            };
+            SettingsReply::TodoSaved { key, value, outcome }
+        }
         SettingsRequest::LoadGoUsage { key, active_dir, generation } => {
             let path = format!("/api/experimental/usage/limits{}", location_query(active_dir.as_deref()));
             let go = srv
@@ -683,6 +720,27 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
                 }
                 Err(McpAppsSaveError::Wire(e)) => {
                     host.on_mcp_apps_changed(&key, None, tx);
+                    host.toast_failed_wire(t!("common.requestFailed").into(), &e);
+                }
+            }
+        }
+        SettingsReply::TodoSaved { key, value, outcome } => {
+            tx.instant();
+            crate::pages::experimental::step_todo(
+                &mut host.settings_pages_mut().todo,
+                crate::pages::experimental::TodoEvent::Saved { server: key.clone() },
+            );
+            match outcome {
+                Ok(()) => host.on_todo_changed(&key, Some(value), tx),
+                Err(TodoSaveError::Overridden) => {
+                    host.on_todo_changed(&key, None, tx);
+                    host.toast_fail(
+                        t!("common.requestFailed").into(),
+                        t!("rune.settings.experimental.row.todo.overridden").into(),
+                    );
+                }
+                Err(TodoSaveError::Wire(e)) => {
+                    host.on_todo_changed(&key, None, tx);
                     host.toast_failed_wire(t!("common.requestFailed").into(), &e);
                 }
             }

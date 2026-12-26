@@ -363,17 +363,23 @@ fn render_session_row(
             let title_color = if sr.archived { p.faint } else { section_head::row_ink(p, highlighted) };
             let meta = if highlighted { p.muted } else { p.faint };
             let title_font = section_head::row_font(p, highlighted);
+            let busy = matches!(sr.status, Status::Working);
             let lane = |hovered: bool| {
-                let label = text(title.clone()).font(title_font).color(title_color);
-                let label = if !highlighted && !sr.archived { label.group_color(p.text) } else { label };
-                let label = label.grow(1.0).shrink().min_w(0.0).dir(rune::Direction::Auto);
-                // Under the actions the title keeps its full-width layout and fades out at the lane's
-                // end before them, as side tabs' rows do (`sections/row.rs`).
-                let title_el = if hovered {
-                    row().key("title").grow(1.0).shrink().min_w(0.0).h_full().center_y()
-                        .clip_fade_x_linear(0.0, FADE).child(label.truncate_fade_width(0.0).mr(-end_clear))
+                let title_el = if busy {
+                    // Running sessions get a flowing rainbow title (color marquee).
+                    session_view::style::rainbow_marquee(&title, title_font, p.dark, FADE)
                 } else {
-                    fade(label, title_font)
+                    let label = text(title.clone()).font(title_font).color(title_color);
+                    let label = if !highlighted && !sr.archived { label.group_color(p.text) } else { label };
+                    let label = label.grow(1.0).shrink().min_w(0.0).dir(rune::Direction::Auto);
+                    // Under the actions the title keeps its full-width layout and fades out at the lane's
+                    // end before them, as side tabs' rows do (`sections/row.rs`).
+                    if hovered {
+                        row().key("title").grow(1.0).shrink().min_w(0.0).h_full().center_y()
+                            .clip_fade_x_linear(0.0, FADE).child(label.truncate_fade_width(0.0).mr(-end_clear))
+                    } else {
+                        fade(label, title_font)
+                    }
                 };
                 row().h(16.0).center_y().child(title_el)
             };
