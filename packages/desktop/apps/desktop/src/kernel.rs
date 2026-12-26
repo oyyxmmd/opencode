@@ -21,6 +21,14 @@ impl App {
     pub(crate) fn live_server_cloned(&self) -> Option<opencode_kit::client::Server> {
         self.live_server_ref().cloned()
     }
+
+    /// Pause decorative animations while the window is hidden/minimized or another window has
+    /// focus. Feeds both view-level static fallbacks and Rune's per-commit reduced-motion flag so
+    /// loops and DotCycles stop waking the renderer in the background.
+    pub(crate) fn animations_paused(&self) -> bool {
+        !crate::plugin_host::services::app_meta::window_visible(self)
+            || rune::Tracked::untracked(&self.plugins).window_blurred.get()
+    }
 }
 
 /// Expands `StateSlots` accessors (`get`, optional `untracked`, `get_mut`, optional `touch`) inside `impl *Host for App`.
@@ -181,7 +189,7 @@ impl AppEnv for App {
     fn now_second_ms(&self) -> i64 { App::now_second_ms(self) }
     fn zoom(&self) -> f32 { self.effective_zoom() }
     fn spellcheck(&self) -> bool { self.settings.spellcheck }
-    fn reduced_motion(&self) -> bool { *self.appearance_state.reduced_motion }
+    fn reduced_motion(&self) -> bool { *self.appearance_state.reduced_motion || self.animations_paused() }
     fn is_live(&self) -> bool { self.live() }
     fn persists(&self) -> bool { App::persists(self) }
     fn is_headless(&self) -> bool { crate::headless() }

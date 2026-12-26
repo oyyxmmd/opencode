@@ -50,7 +50,7 @@ const SHEEN_TRAVEL: &[[f32; 2]] = &[
 ];
 
 /// Nominal sample rate for running tile indicators (opacity cycles, 8 px corner arc, and sheen sweep).
-const TILE_FPS: f32 = rune::AnimRate::DEFAULT_ICON_FPS;
+const TILE_FPS: f32 = 15.0;
 const BREATH_PERIOD: f32 = 2.6;
 const BREATH_STILL: f32 = 0.62;
 const DOT_PERIOD: f32 = 2.2;

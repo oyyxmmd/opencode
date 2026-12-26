@@ -79,7 +79,7 @@ pub(in crate::plugin_host) fn render_opt_lazy_impl(app: &App, p: &Pal, i: usize,
         return settings_page.then(|| page_error_card(p, &plugin.manifest.id, &plugin.manifest.name, None));
     }
     plugins.dark.set(p.dark);
-    let reduced_motion = *app.appearance_state.reduced_motion;
+    let reduced_motion = *app.appearance_state.reduced_motion || app.animations_paused();
     let dep_stamp = {
         let reads = half.reads.borrow();
         let deps = reads.get(surface).map_or(&[][..], Vec::as_slice);
@@ -539,7 +539,7 @@ pub fn settings_pages(app: &App, p: &Pal, page: &str) -> Vec<El> {
     let indices: Vec<(usize, ())> = found.iter().map(|(i, ..)| (*i, ())).collect();
     want_asleep(app, &indices, true);
     let plugins = rune::Tracked::untracked(&app.plugins);
-    let reduced_motion = *app.appearance_state.reduced_motion;
+    let reduced_motion = *app.appearance_state.reduced_motion || app.animations_paused();
     let scale_bits = opencode_ui::scroller::device_scale().to_bits();
     let pointer = (opencode_ui::style::touch_controls(), opencode_ui::style::hover_none());
     let layout = (crate::settings::rows_wrap(), crate::settings::compact());

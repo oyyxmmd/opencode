@@ -322,7 +322,7 @@ pub(super) fn view(s: &App, cx: &mut Cx<App>) -> El {
         Some(c) => crate::themes::set_active(crate::themes::contrast(&c)),
         None => crate::themes::set_active(&s.settings.theme),
     }
-    cx.reduced_motion(*s.appearance_state.reduced_motion);
+    cx.reduced_motion(*s.appearance_state.reduced_motion || s.animations_paused());
     let dark = s.dark(cx);
     let p = pal(dark);
     let env_scale = cx.env().scale;

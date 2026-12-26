@@ -134,7 +134,7 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
     cx.zoom(zoom);
     let system_reduced = cx.system_reduced_motion();
     s.appearance_state.motion.note_system(system_reduced);
-    let reduced = s.effective_reduced_motion(system_reduced);
+    let reduced = s.effective_reduced_motion(system_reduced) || s.animations_paused();
     crate::appearance::note_reduced_motion(reduced);
     let p = &sync_window_palette(s, cx);
     session_view::knobs::sync_tables(&s.diag.knobs);

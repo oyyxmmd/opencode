@@ -86,11 +86,11 @@ impl session_view::TimelineHost for App {
         App::now_second_ms(self)
     }
     fn reduced_motion(&self) -> bool {
-        *self.appearance_state.reduced_motion
+        *self.appearance_state.reduced_motion || self.animations_paused()
     }
     fn smooth_timeline(&self) -> bool {
         self.settings.effective_smooth_timeline(session_view::TimelineHost::is_settled_software(self))
-            && !*self.appearance_state.reduced_motion
+            && !session_view::TimelineHost::reduced_motion(self)
     }
     fn smooth_scroll(&self) -> bool {
         session_view::TimelineHost::smooth_timeline(self)

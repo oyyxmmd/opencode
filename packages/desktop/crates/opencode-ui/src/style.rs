@@ -696,9 +696,9 @@ pub fn tab_busy_glyph(k: &rune_kit::Kit, size: f32) -> El {
     busy_glyph_colored(k, size)
 }
 
-/// Rainbow Soft Radar: 5 stacked `DotCycle` layers, one per hue bucket (each layer holds the
+/// Rainbow Soft Radar: 3 stacked `DotCycle` layers, one per hue bucket (each layer holds the
 /// dots of its bucket, drawn in the same 16-unit view as `Spinner`), so the sweeps glow in
-/// multiple hues at once. Runs at 15 fps (half the original 30 fps) to cut CPU wakes.
+/// multiple hues at once. Runs at 10 fps (3 layers vs 6) to cut CPU wakes.
 fn busy_glyph_colored(k: &rune_kit::Kit, size: f32) -> El {
     let dark = k.dark;
     let buckets: &[(&[rune::DotCycleDot], Color)] = rainbow_buckets(dark);
@@ -707,7 +707,7 @@ fn busy_glyph_colored(k: &rune_kit::Kit, size: f32) -> El {
         .label(rune::labels::label(rune::Label::Loading));
     for (i, (dots, color)) in buckets.iter().enumerate() {
         if dots.is_empty() { continue; }
-        let cycle = rune::DotCycle { view: 16.0, color: *color, fps: 15.0, dots, essential: false };
+        let cycle = rune::DotCycle { view: 16.0, color: *color, fps: 10.0, dots, essential: false };
         let layer = el().key(format!("rl{i}")).absolute(0.0, 0.0).size(size, size).pixel_snap(false)
             .dot_cycle(cycle).a11y_hidden();
         root = root.child(layer);
@@ -715,7 +715,7 @@ fn busy_glyph_colored(k: &rune_kit::Kit, size: f32) -> El {
     root
 }
 
-/// A 5×5 Soft Radar grid partitioned into 6 hue buckets (row-major index % 6). Each bucket keeps
+/// A 5×5 Soft Radar grid partitioned into 3 hue buckets (row-major index % 3). Each bucket keeps
 /// the original radar timing (same loop, same phase formula), so all layers sweep in lockstep.
 fn rainbow_buckets(dark: bool) -> &'static [(&'static [rune::DotCycleDot], Color)] {
     use std::sync::OnceLock;
@@ -727,8 +727,8 @@ fn rainbow_buckets(dark: bool) -> &'static [(&'static [rune::DotCycleDot], Color
 
 fn build_rainbow_buckets(dark: bool) -> Box<[(&'static [rune::DotCycleDot], Color)]> {
     // Mirror rune-kit radar layout: 5x5 cells, 2-unit dots on 3-unit pitch in a 16-unit view,
-    // 1.8s loop, trail dim 0.2 -> 1.0. Each cell goes into hue bucket (i % 6) with color computed
-    // from its position; timing is identical to rune_kit::Spinner.
+    // 1.8s loop, trail dim 0.2 -> 1.0. Each cell goes into hue bucket (i % 3); timing is identical
+    // to rune_kit::Spinner.
     use std::f64::consts::TAU;
     const SPAN: i32 = 5;
     const SIZE: f64 = 2.0;
@@ -789,9 +789,9 @@ fn build_rainbow_buckets(dark: bool) -> Box<[(&'static [rune::DotCycleDot], Colo
         let f: Vec<(f32, f32)> = stops.iter().map(|&(p, l)| ((round(p) / 100.0) as f32, round(DIM + (1.0 - DIM) * l) as f32)).collect();
         &*Box::leak(f.into_boxed_slice())
     }).collect();
-    // 6 hue buckets: red, orange, yellow, green, cyan, violet-blue. Bright enough in dark, darker in light.
-    let hues: [f32; 6] = [15.0, 55.0, 100.0, 150.0, 205.0, 280.0];
-    let mut bucket_dots: Vec<Vec<rune::DotCycleDot>> = (0..6).map(|_| Vec::new()).collect();
+    // 3 hue buckets (orange, green, violet-blue): fewer animated layers while keeping mixed hues.
+    let hues: [f32; 3] = [20.0, 140.0, 260.0];
+    let mut bucket_dots: Vec<Vec<rune::DotCycleDot>> = (0..3).map(|_| Vec::new()).collect();
     for (i, (&c, key)) in cells.iter().zip(keys.iter()).enumerate() {
         let shape = key.and_then(|k| unique.iter().position(|&u| u == k)).unwrap_or(0);
         let at = angle(c);
@@ -803,9 +803,9 @@ fn build_rainbow_buckets(dark: bool) -> Box<[(&'static [rune::DotCycleDot], Colo
             size: SIZE as f32,
             radius: (SIZE * 0.24) as f32,
             still,
-            cycle: key.map(|_| rune::Cycle { period: LOOP, phase: round(at) as f32, stops: frames[shape], still, fps: 15.0 }),
+            cycle: key.map(|_| rune::Cycle { period: LOOP, phase: round(at) as f32, stops: frames[shape], still, fps: 10.0 }),
         };
-        bucket_dots[i % 6].push(dot);
+        bucket_dots[i % 3].push(dot);
     }
     let _ = clamp;
     let entries: Vec<(&'static [rune::DotCycleDot], Color)> = bucket_dots.into_iter().enumerate().map(|(b, dots)| {
