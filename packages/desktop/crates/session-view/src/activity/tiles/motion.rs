@@ -13,8 +13,8 @@ const PIP: f32 = 8.0;
 const PIP_CENTER: f32 = 20.0;
 
 const SOFT_DOT: f32 = 5.0;
-const GRID_DOT: f32 = 2.5;
-const GRID_GAP: f32 = 1.25;
+const GRID_DOT: f32 = 3.0;
+const GRID_GAP: f32 = 1.5;
 const GRID_STEP: f32 = GRID_DOT + GRID_GAP;
 const GRID_BOX: f32 = GRID_DOT * 2.0 + GRID_GAP;
 const GRID_CENTER: f32 = 19.75;
@@ -55,7 +55,7 @@ const BREATH_PERIOD: f32 = 2.6;
 const BREATH_STILL: f32 = 0.62;
 const DOT_PERIOD: f32 = 2.2;
 const DOT_STILL: f32 = 0.72;
-const GRID_PERIOD: f64 = 1.15;
+const GRID_PERIOD: f64 = 1.5;
 
 const TICK: f32 = 5.0;
 const TICK_INSET: f32 = 2.0;
@@ -108,7 +108,7 @@ const TICK_BREATH: &[Beat] = &[
 ];
 
 const fn grid2_ring() -> [[Beat; 5]; 4] {
-    const PROFILE: [f32; 4] = [0.96, 0.20, 0.20, 0.20];
+    const PROFILE: [f32; 4] = [1.0, 0.12, 0.12, 0.12];
     const STEP: f64 = GRID_PERIOD / 4.0;
     let mut out = [[Beat::new(0.0); 5]; 4];
     let mut k = 0;
@@ -181,24 +181,25 @@ fn dot_cycle(stagger: usize) -> Cycle {
     }
 }
 
-/// A physical `2.5 pt` micro-grid dot at `(x, y)` inside an LTR corner box, in the tile's own icon ink.
+/// A physical 3 pt micro-grid dot at `(x, y)` inside an LTR corner box, in the tile's own
+/// semantic accent ink so a running tile reads as teal/blue against the monochrome glyph.
 fn grid_pip(p: &Pal, key: String, x: f32, y: f32) -> El {
     el().key(key)
         .absolute(x, y)
         .unmirrored()
         .size(GRID_DOT, GRID_DOT)
-        .radius(0.6)
-        .fill(p.icon)
+        .radius(0.75)
+        .fill(p.info)
         .a11y_hidden()
 }
 
 /// `Micro grid` (2×2): 4 stationary corner dots pulse clockwise in a circle (`TL -> TR -> BR -> BL`).
 fn micro_grid(p: &Pal, stagger: usize, reduced_motion: bool) -> El {
     const CLOCKWISE: [(f32, f32, f32); 4] = [
-        (0.0, 0.0, 0.82),
-        (GRID_STEP, 0.0, 0.56),
-        (GRID_STEP, GRID_STEP, 0.36),
-        (0.0, GRID_STEP, 0.22),
+        (0.0, 0.0, 0.94),
+        (GRID_STEP, 0.0, 0.62),
+        (GRID_STEP, GRID_STEP, 0.34),
+        (0.0, GRID_STEP, 0.18),
     ];
     let delay = (stagger % 4) as f64 * 0.22;
     let mut g = el().key("micro-grid").dir(Direction::Ltr).size(GRID_BOX, GRID_BOX).pixel_snap(false);

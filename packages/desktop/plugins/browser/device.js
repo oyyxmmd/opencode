@@ -30,6 +30,12 @@ const MORE_DEVICES = [
 
 const SCALES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
+// Direct toolbar shortcuts (outside the device-toolbar menu): one desktop, one phone preset.
+const QUICK_VIEWPORTS = Object.freeze([
+    { id: "desktop", icon: "monitor", labelKey: "quickDesktop" },
+    { id: "iphone-18-pro", icon: "viewport-phone", labelKey: "quickMobile" },
+]);
+
 function stepToolbar(state, tabId, open) {
     if (open) {
         return [{ status: "following" }, true];
@@ -602,5 +608,33 @@ module.exports = function (ctx, i18n, popover, refresh) {
         ]);
     }
 
-    return { isOpen, toggle, render };
+    function applyQuick(tab, presetId) {
+        if (tab == null || Math.abs(tab.Zoom() - 1) > 0.001) {
+            return;
+        }
+        popover.Close();
+        clearDraft();
+        const prior = tab.Viewport();
+        if (prior != null && prior.preset === presetId) {
+            refresh();
+            return;
+        }
+        const p = findPreset(presetId);
+        if (p == null) {
+            return;
+        }
+        const nextViewport = {
+            preset: p.id,
+            width: p.width,
+            height: p.height,
+            profile: p.profile,
+        };
+        if (prior && prior.scale != null) {
+            nextViewport.scale = prior.scale;
+        }
+        tab.SetViewport(nextViewport);
+        refresh();
+    }
+
+    return { isOpen, toggle, render, quickViewports: QUICK_VIEWPORTS, applyQuick };
 };

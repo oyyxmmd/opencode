@@ -39,6 +39,8 @@ pub struct MessageFooterInfo<'a> {
     pub cost: f64,
     pub steps: u32,
     pub completed: bool,
+    /// Time to first token of the turn's first assistant step (ms), when known.
+    pub ttft_ms: Option<u64>,
 }
 
 impl std::hash::Hash for MessageFooterInfo<'_> {
@@ -58,6 +60,7 @@ impl std::hash::Hash for MessageFooterInfo<'_> {
             self.cost.to_bits(),
             self.steps,
             self.completed,
+            self.ttft_ms,
         )
             .hash(state);
     }
@@ -87,6 +90,7 @@ pub(super) fn turn_footer_info<'a>(t: &'a Transcript, idx: usize, completed: boo
     let mut cache_write_tokens = 0u64;
     let mut cost = 0.0f64;
     let mut steps = 0u32;
+    let mut ttft_ms: Option<u64> = None;
     for msg in t.messages.get(from..end).into_iter().flatten() {
         if let Message::Assistant(a) = msg {
             if message_id.is_none() {
@@ -94,6 +98,13 @@ pub(super) fn turn_footer_info<'a>(t: &'a Transcript, idx: usize, completed: boo
             }
             steps = steps.saturating_add(1);
             cost += a.cost;
+            if ttft_ms.is_none()
+                && a.created > 0
+                && let Some(first) = a.first_token.get()
+                && first > a.created
+            {
+                ttft_ms = Some((first - a.created) as u64);
+            }
             if let Some(tok) = a.tokens() {
                 input_tokens = input_tokens.saturating_add(tok.input);
                 output_tokens = output_tokens.saturating_add(tok.output);
@@ -124,6 +135,7 @@ pub(super) fn turn_footer_info<'a>(t: &'a Transcript, idx: usize, completed: boo
         cost,
         steps,
         completed,
+        ttft_ms,
     })
 }
 

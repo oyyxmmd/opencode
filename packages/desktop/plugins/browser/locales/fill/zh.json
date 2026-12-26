@@ -272,6 +272,8 @@
   "video.openInFiles": "在“文件”中播放",
   "video.unsupportedCodec": "内置浏览器不支持 H.264 和 HEVC 视频。",
   "viewport.custom": "自定义",
+  "viewport.quickDesktop": "桌面端",
+  "viewport.quickMobile": "移动端",
   "viewport.device.compact-phone": "Samsung Galaxy A55",
   "viewport.device.desktop": "桌面设备",
   "viewport.device.galaxy-s26": "Samsung Galaxy S26",

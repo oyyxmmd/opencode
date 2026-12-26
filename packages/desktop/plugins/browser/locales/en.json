@@ -358,6 +358,8 @@
   "viewport.preset": "Device preset",
   "viewport.responsive": "Responsive",
   "viewport.custom": "Custom",
+  "viewport.quickDesktop": "Desktop",
+  "viewport.quickMobile": "Mobile",
   "viewport.moreDevices": "More devices",
   "viewport.device.galaxy-s26": "Samsung Galaxy S26",
   "viewport.device.compact-phone": "Samsung Galaxy A55",

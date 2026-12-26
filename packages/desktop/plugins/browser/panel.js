@@ -363,6 +363,24 @@ function bar(env, view, tab, state, width, url, canExternal, showExt, fieldBaseW
     const picking = tab.Inspecting() || (typeof tab.OverlayAccent === "function" && tab.OverlayAccent() === true);
     const fieldW = Math.max(40, fieldBaseW);
     const rightControls = [];
+    if (env.quickViewports != null) {
+        const viewport = tab.Viewport();
+        const quickEnabled = inspectable && Math.abs(tab.Zoom() - 1) <= 0.001;
+        for (const quick of env.quickViewports()) {
+            const active = viewport != null && viewport.preset === quick.id;
+            rightControls.push(large(
+                view,
+                `browser-quick-${quick.id}`,
+                quick.icon,
+                env.I18n.T(`viewport.${quick.labelKey}`),
+                quickEnabled,
+                () => {
+                    env.quickViewport(tab, quick.id);
+                },
+                { pressed: active }
+            ));
+        }
+    }
     if (canExternal) {
         rightControls.push(large(
             view,
@@ -750,7 +768,8 @@ panel.render = function (env, view, props) {
     const url = tab.Url();
     const canExternal = tab.CanOpenExternally();
     const showExt = env.hasExtensions != null && env.hasExtensions();
-    const rightCount = 2 + (showExt ? 1 : 0) + (canExternal ? 1 : 0);
+    const quickCount = env.quickViewports != null ? env.quickViewports().length : 0;
+    const rightCount = 2 + quickCount + (showExt ? 1 : 0) + (canExternal ? 1 : 0);
     const rightW = rightCount * 28 + Math.max(0, rightCount - 1) * 4;
     const fieldBaseW = props.width - 24 - 92 - 8 - 8 - rightW;
 

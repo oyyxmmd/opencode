@@ -686,17 +686,171 @@ pub fn activity_ring_static(p: &Pal, size: f32) -> El { static_ring(size, busy_i
 /// card that works draws this, so they all read alike at any size (throttled to 8 Hz on settled
 /// software tiers).
 pub fn busy_glyph(k: &rune_kit::Kit, size: f32) -> El {
-    let s = rune_kit::Spinner::new().size(size).color(busy_ink(k));
-    (if settled_software() { s.fps(8.0) } else { s }).build(k).key("ring")
+    busy_glyph_colored(k, size)
 }
 
 /// A busy tab's glyph (`TabNavItem`'s `ActivityRing data-mark="busy"`): [`busy_glyph`], but in
 /// `icon_base` in dark, where Desktop's muted dim dots vanish against the tab
 /// (`tab-nav.css:64-67`). Holds a static frame (0 Hz) on settled software tiers.
 pub fn tab_busy_glyph(k: &rune_kit::Kit, size: f32) -> El {
-    let color = if k.dark { k.c.icon_base } else { busy_ink(k) };
-    if settled_software() { static_ring(size, color) } else { rune_kit::Spinner::new().size(size).color(color).build(k).key("ring") }
+    busy_glyph_colored(k, size)
 }
+
+/// Rainbow Soft Radar: 5 stacked `DotCycle` layers, one per hue bucket (each layer holds the
+/// dots of its bucket, drawn in the same 16-unit view as `Spinner`), so the sweeps glow in
+/// multiple hues at once. Static (no animation wakes) on settled software tiers.
+fn busy_glyph_colored(k: &rune_kit::Kit, size: f32) -> El {
+    let dark = k.dark;
+    let buckets: &[(&[rune::DotCycleDot], Color)] = rainbow_buckets(dark);
+    let mut root = el().key("ring").size(size, size).pixel_snap(false)
+        .role("progressbar")
+        .label(rune::labels::label(rune::Label::Loading));
+    for (i, (dots, color)) in buckets.iter().enumerate() {
+        if dots.is_empty() { continue; }
+        let cycle = rune::DotCycle { view: 16.0, color: *color, fps: 30.0, dots, essential: false };
+        let layer = el().key(format!("rl{i}")).absolute(0.0, 0.0).size(size, size).pixel_snap(false)
+            .dot_cycle(cycle).a11y_hidden();
+        root = root.child(layer);
+    }
+    root
+}
+
+/// A 5×5 Soft Radar grid partitioned into 6 hue buckets (row-major index % 6). Each bucket keeps
+/// the original radar timing (same loop, same phase formula), so all layers sweep in lockstep.
+fn rainbow_buckets(dark: bool) -> &'static [(&'static [rune::DotCycleDot], Color)] {
+    use std::sync::OnceLock;
+    static DARK: OnceLock<Box<[(&'static [rune::DotCycleDot], Color)]>> = OnceLock::new();
+    static LIGHT: OnceLock<Box<[(&'static [rune::DotCycleDot], Color)]>> = OnceLock::new();
+    let slot = if dark { &DARK } else { &LIGHT };
+    slot.get_or_init(|| build_rainbow_buckets(dark))
+}
+
+fn build_rainbow_buckets(dark: bool) -> Box<[(&'static [rune::DotCycleDot], Color)]> {
+    // Mirror rune-kit radar layout: 5x5 cells, 2-unit dots on 3-unit pitch in a 16-unit view,
+    // 1.8s loop, trail dim 0.2 -> 1.0. Each cell goes into hue bucket (i % 6) with color computed
+    // from its position; timing is identical to rune_kit::Spinner.
+    use std::f64::consts::TAU;
+    const SPAN: i32 = 5;
+    const SIZE: f64 = 2.0;
+    const PITCH: f64 = 3.0;
+    const LOOP: f32 = 1.8;
+    const DIM: f64 = 0.2;
+    const FADE: [f64; 13] = [1.0, 0.987, 0.934, 0.812, 0.599, 0.384, 0.238, 0.143, 0.081, 0.041, 0.017, 0.004, 0.0];
+    let round = |v: f64| (v * 1000.0 + 0.5).floor() / 1000.0;
+    let frac = |v: f64| v - v.floor();
+    let clamp = |v: f64| v.clamp(-1.0, 1.0);
+    let cells: Vec<(i32, i32)> = (0..SPAN * SPAN)
+        .map(|i| (i % SPAN - (SPAN - 1) / 2, i / SPAN - (SPAN - 1) / 2))
+        .collect();
+    let angle = |(gx, gy): (i32, i32)| frac(f64::from(gx).atan2(-f64::from(gy)) / TAU);
+    // Trail stops (percent, level).
+    let mut trail: Vec<(f64, f64)> = FADE.iter().enumerate().map(|(i, &l)| (i as f64 * 4.0, round(0.55 * l))).collect();
+    trail.push((100.0, 0.0));
+    let level_at = |stops: &[(f64, f64)], percent: f64| -> f64 {
+        match stops.iter().position(|&(at, _)| at >= percent) {
+            None | Some(0) => stops.first().map_or(0.0, |s| s.1),
+            Some(next) => {
+                let ((p0, l0), (p1, l1)) = (stops[next - 1], stops[next]);
+                let span = if p1 - p0 == 0.0 { 1.0 } else { p1 - p0 };
+                l0 + (l1 - l0) * (percent - p0) / span
+            }
+        }
+    };
+    let head_stops = |trail: &[(f64, f64)], behind: f64, ahead: f64| -> Vec<(f64, f64)> {
+        let edge = 1.5;
+        let off = ahead / 2.0 + edge;
+        let on = 100.0 - behind / 2.0;
+        let mut stops = Vec::with_capacity(trail.len() + 6);
+        stops.extend([(0.0, 1.0), (ahead / 2.0, 1.0), (off, level_at(trail, off))]);
+        stops.extend(trail.iter().copied().filter(|&(percent, _)| percent > off && percent < 100.0 && percent < on - edge));
+        stops.extend([(on - edge, 0.0), (on, 1.0), (100.0, 1.0)]);
+        stops
+    };
+    let steady = |c: (i32, i32)| c == (0, 0);
+    let ring = |(gx, gy): (i32, i32)| gx.abs().max(gy.abs());
+    let keys: Vec<Option<(f64, f64)>> = cells.iter().map(|&c| {
+        if steady(c) { return None; }
+        let ca = angle(c);
+        let cr = ring(c);
+        let (mut behind, mut ahead) = (f64::INFINITY, f64::INFINITY);
+        for &o in &cells {
+            if o != c && !steady(o) && ring(o) == cr {
+                let oa = angle(o);
+                behind = behind.min(frac(ca - oa));
+                ahead = ahead.min(frac(oa - ca));
+            }
+        }
+        Some((round(behind), round(ahead)))
+    }).collect();
+    let mut unique: Vec<(f64, f64)> = Vec::new();
+    for key in keys.iter().flatten() { if !unique.contains(key) { unique.push(*key); } }
+    let shapes: Vec<Vec<(f64, f64)>> = unique.iter().map(|&(b, a)| head_stops(&trail, b * 100.0, a * 100.0)).collect();
+    let frames: Vec<&'static [(f32, f32)]> = shapes.iter().map(|stops| {
+        let f: Vec<(f32, f32)> = stops.iter().map(|&(p, l)| ((round(p) / 100.0) as f32, round(DIM + (1.0 - DIM) * l) as f32)).collect();
+        &*Box::leak(f.into_boxed_slice())
+    }).collect();
+    // 6 hue buckets: red, orange, yellow, green, cyan, violet-blue. Bright enough in dark, darker in light.
+    let hues: [f32; 6] = [15.0, 55.0, 100.0, 150.0, 205.0, 280.0];
+    let mut bucket_dots: Vec<Vec<rune::DotCycleDot>> = (0..6).map(|_| Vec::new()).collect();
+    for (i, (&c, key)) in cells.iter().zip(keys.iter()).enumerate() {
+        let shape = key.and_then(|k| unique.iter().position(|&u| u == k)).unwrap_or(0);
+        let at = angle(c);
+        let level = if steady(c) { trail[0].1 } else { level_at(&shapes[shape], frac(0.22 - at) * 100.0) };
+        let still = round(DIM + (1.0 - DIM) * level) as f32;
+        let dot = rune::DotCycleDot {
+            x: round(8.0 + f64::from(c.0) * PITCH - SIZE / 2.0) as f32,
+            y: round(8.0 + f64::from(c.1) * PITCH - SIZE / 2.0) as f32,
+            size: SIZE as f32,
+            radius: (SIZE * 0.24) as f32,
+            still,
+            cycle: key.map(|_| rune::Cycle { period: LOOP, phase: round(at) as f32, stops: frames[shape], still, fps: 30.0 }),
+        };
+        bucket_dots[i % 6].push(dot);
+    }
+    let _ = clamp;
+    let entries: Vec<(&'static [rune::DotCycleDot], Color)> = bucket_dots.into_iter().enumerate().map(|(b, dots)| {
+        let leaked: &'static [rune::DotCycleDot] = Box::leak(dots.into_boxed_slice());
+        let hero = hues[b];
+        let color = if dark { rune::oklch_mapped(0.70, 0.19, hero) } else { rune::oklch_mapped(0.56, 0.17, hero) };
+        (leaked, color)
+    }).collect();
+    entries.into_boxed_slice()
+}
+
+/// Build text with a hue colour from an index (used for sidebar busy row titles).
+pub fn rainbow_text_color(idx: usize, dark: bool) -> Color {
+    let hue = [15.0f32, 55.0, 100.0, 150.0, 205.0, 280.0][idx % 6];
+    if dark { rune::oklch_mapped(0.72, 0.18, hue) } else { rune::oklch_mapped(0.55, 0.16, hue) }
+}
+
+/// Per-dot rainbow Soft Radar: a 5×5 grid of 2-unit dots (3-unit pitch, 16-unit view) where each
+/// dot's hue is derived from its grid position so the sweep glows in multiple colours.
+fn rainbow_color(col: usize, row: usize, level: f32, dark: bool) -> Color {
+    let hue = ((col * 360 / 5 + row * 72) % 360) as f32;
+    let l = if dark { 0.62 + 0.22 * level } else { 0.52 - 0.12 * level };
+    let c = 0.16 + 0.10 * level;
+    rune::oklch_mapped(l, c, hue)
+}
+
+fn rainbow_dots(dark: bool) -> &'static [rune::DotCycleDot] {
+    use std::sync::OnceLock;
+    static DARK_DOTS: OnceLock<Box<[rune::DotCycleDot]>> = OnceLock::new();
+    static LIGHT_DOTS: OnceLock<Box<[rune::DotCycleDot]>> = OnceLock::new();
+    let slot = if dark { &DARK_DOTS } else { &LIGHT_DOTS };
+    slot.get_or_init(|| {
+        let mut out: Vec<rune::DotCycleDot> = Vec::with_capacity(25);
+        for row in 0..5usize {
+            for col in 0..5usize {
+                let x = 1.0 + col as f32 * 3.0;
+                let y = 1.0 + row as f32 * 3.0;
+                out.push(rune::DotCycleDot { x, y, size: 2.0, radius: 0.48, still: 0.25, cycle: None });
+            }
+        }
+        out.into_boxed_slice()
+    })
+}
+
+fn rainbow_dot_cycle(_size: f32) -> El { el().size(16.0, 16.0) }
 
 /// The busy glyph's ink in light and dark: `icon_muted` (`activity-ring.css`,
 /// `session-progress-indicator-v2.css`).

@@ -314,6 +314,8 @@ function create(deps) {
     const env = {
         device: deviceEnabled ? (view, tab, props) => ((hasDevice() || tab.Viewport() != null) ? getDevice().render(view, tab, props) : null) : null,
         deviceOpen: deviceEnabled ? (tab) => (hasDevice() ? getDevice().isOpen(tab) : tab.Viewport() != null) : null,
+        quickViewports: deviceEnabled ? () => getDevice().quickViewports : null,
+        quickViewport: deviceEnabled ? (tab, presetId) => getDevice().applyQuick(tab, presetId) : null,
         I18n,
         Browser,
         Server,

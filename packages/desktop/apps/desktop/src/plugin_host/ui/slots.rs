@@ -335,6 +335,7 @@ pub fn message_footer_slots(app: &App, p: &Pal, info: &session_view::timeline::M
         info.steps,
         info.completed,
     ));
+    let ph = hash_of(&(ph, info.ttft_ms));
     let (sid, mid) = (info.session_id, info.message_id);
     render_ordered(app, p, found, |id| format!("slot:session.message.footer:{id}:{sid}:{mid}"), ph, || {
         map([
@@ -350,6 +351,7 @@ pub fn message_footer_slots(app: &App, p: &Pal, info: &session_view::timeline::M
             ("cost", Data::Number(info.cost)),
             ("steps", Data::Integer(i64::from(info.steps))),
             ("completed", Data::Bool(info.completed)),
+            ("ttftMs", info.ttft_ms.map_or(Data::Nil, |v| Data::Number(v as f64))),
         ])
     })
 }

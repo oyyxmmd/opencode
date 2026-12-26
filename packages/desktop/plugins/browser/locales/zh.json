@@ -65,5 +65,7 @@
   "zoom.percent": "{{percent}}%",
   "link.copy": "复制链接",
   "history.clear": "清除历史记录",
-  "extensions.compat.feature.management": "管理其他扩展程序"
+  "extensions.compat.feature.management": "管理其他扩展程序",
+  "viewport.quickDesktop": "桌面端",
+  "viewport.quickMobile": "移动端"
 }

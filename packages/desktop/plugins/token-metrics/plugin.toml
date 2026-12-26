@@ -1,0 +1,8 @@
+#:schema ../plugin.schema.json
+id = "token-metrics"
+name = "Token Metrics"
+version = "0.1.0"
+description = "Token Metrics plugin for OpenCode (Rune)"
+contract = "1.23"
+entry = "init.tsx"
+capabilities = ["terminal", "process"]

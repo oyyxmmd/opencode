@@ -417,9 +417,18 @@ fn build_pill(
     let highlighted = m.active || m.picked;
     let font = super::super::section_head::row_font(p, highlighted);
     let ink = super::super::section_head::row_ink(p, highlighted || look == Look::Held);
+    // Running sessions get a colored rainbow title so they stand out from idle rows.
+    let busy = m.raw_mark == Some(TabItemStatus::Busy);
+    let busy_color = if busy {
+        let idx = uid.map_or(0usize, |u| u.bytes().fold(0usize, |a, b| a.wrapping_add(b as usize)));
+        Some(session_view::style::rainbow_text_color(idx, p.dark))
+    } else {
+        None
+    };
     let make_label = || {
-        let t = text(m.face.title.clone()).font(font).color(ink);
-        let t = if !highlighted { t.group_color(p.text) } else { t };
+        let label_ink = busy_color.unwrap_or(ink);
+        let t = text(m.face.title.clone()).font(font).color(label_ink);
+        let t = if busy_color.is_none() && !highlighted { t.group_color(p.text) } else { t };
         t.grow(1.0).shrink().a11y_hidden().dir(rune::Direction::Auto)
     };
     // Actions (Recent's `inline_actions`) show on hover left of the slot's ✕; with none turned on,
