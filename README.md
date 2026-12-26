@@ -1,116 +1,54 @@
-<p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
-</p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+# OpenCode 自定义改动
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+本仓库是 [anomalyco/opencode](https://github.com/anomalyco/opencode) 的 Fork，基于 `dev-1608`（`f42d8a81`），仅包含以下桌面端个性化改动。
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+## 改动列表
 
----
+### 1. 对话底部指标
+- 每条回复底部显示：**TTFT、输入 token、输出 token、缓存命中率**
+- TTFT 由 Rust 侧按轮次计算后透传到插件，结果更准确
+- 输入 token 包含 `input + cacheRead + cacheWrite`
 
-### Installation
+### 2. 计划进度小窗
+- 固定在对话右上角的计划进度卡片，读取当前会话最新 `todowrite` 列表
+- 显示完成数 / 总数、百分比、当前进行项和完整清单
+- 支持点击收起/展开；超过 6 条在列表内滚动显示全部
+- 拉取计划数据做了 700ms 节流，避免频繁请求
 
-```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
+### 3. 对话右上角工具栏
+- **终端按钮**：打开/收起当前项目终端（默认从窗口底部打开）；再次点击可收起
+- **编辑器下拉**：显示当前默认编辑器图标和下拉箭头
+  - 点击图标直接用默认编辑器打开当前项目目录
+  - 点击箭头展开编辑器列表，每行右侧有「设为默认」按钮（当前默认项显示 ✓）
+  - 支持从系统应用列表添加自定义编辑器
+- **项目动作按钮**：打开项目动作面板
 
-# Package managers
-npm i -g @opencode/cli@latest      # or bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS and Linux (recommended, always up to date)
-brew install opencode              # macOS and Linux (official brew formula, updated less)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # Any OS
-nix run github:anomalyco/opencode  # Nix
-```
+### 4. 项目动作面板
+- 读取工作区 `.opencode/actions.json` 或 `opencode.actions.json`，支持配置：
+  - 单命令 `command`
+  - 组合动作 `sequence`
+  - `once` / `background` 执行模式
+  - `cwd`、`env`、`timeout`
+- 未配置时自动发现子项目（Node / Python / Go / Rust / Docker Compose / Makefile）
+- 支持安装、构建、打包、启动、停止、重启、测试等动作
+- 显示运行状态、退出码和最近输出日志
+- 支持手动刷新配置
 
-> [!TIP]
-> Remove versions older than 0.1.x before installing.
+### 5. 多项目 Git 变更面板
+- 聚合多个项目文件夹的 Git 工作区变更
+- 按文件夹展示文件状态（A/M/D/R）及增删行数
+- 显示每个文件夹的变更数量和错误信息
 
-### Desktop App (BETA)
+### 6. 浏览器固定视口快捷按钮
+- 浏览器面板地址栏右侧新增桌面端 / 移动端视口快捷按钮
+- 一键切换到固定视口预设；桌面端 1440×900，移动端 402×874
+- 当前生效按钮高亮显示
 
-OpenCode is also available as a desktop application. Download it from [opencode.ai/download](https://opencode.ai/download).
+### 7. 侧边栏运行中动效增强
+- 运行中会话的 5×5 点阵（Soft Radar）改为**炫彩色**：按位置分配红、橙、黄、绿、青、紫色相
+- 运行中会话标题使用**彩色高亮**，与点阵颜色相呼应
+- 保留原有扫光动画节奏，静态降级模式下也能保持彩色
 
-| Platform              | Download                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm`, or `.AppImage`     |
-
-```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
-```
-
-To build OpenCode (Rune) from source or try `dev` desktop builds, see [`packages/desktop`](./packages/desktop).
-
-#### Installation Directory
-
-The install script installs OpenCode to `$HOME/.opencode/bin`.
-
-### Agents
-
-OpenCode includes two built-in agents you can switch between with the `Tab` key.
-
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
-
-Also included is a **general** subagent for complex searches and multistep tasks.
-This is used internally and can be invoked using `@general` in messages.
-
-Learn more about [agents](https://opencode.ai/docs/agents).
-
-### Documentation
-
-For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/docs).
-
-### Contributing
-
-If you're interested in contributing to OpenCode, please read our [contributing docs](./CONTRIBUTING.md) before submitting a pull request.
-
-### Building on OpenCode
-
-If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
-
----
-
-**Join our community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+### 8. 构建与打包
+- 自定义版使用 `release-quick` 配置构建，插件通过 `embed-plugins` 嵌入二进制
+- 安装包位置：`~/Applications/OpenCodeCustom.app`
