@@ -40,6 +40,8 @@ it.live("reports full_codemode on by default in dev builds", () =>
         full_codemode: true,
         mcp_apps: true,
         sidebar_multi_select: true,
+        side_threads: true,
+        remote_gui_plugins: false,
         todo: false,
       },
     })
@@ -53,6 +55,8 @@ it.live("reports full_codemode off by default in releases", () =>
       full_codemode: false,
       mcp_apps: false,
       sidebar_multi_select: false,
+      side_threads: false,
+      remote_gui_plugins: false,
       todo: false,
     })
   }),
@@ -66,12 +70,16 @@ it.live("follows the project's opencode.json", () =>
       full_codemode: true,
       mcp_apps: false,
       sidebar_multi_select: false,
+      side_threads: false,
+      remote_gui_plugins: false,
       todo: false,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,
       mcp_apps: true,
       sidebar_multi_select: true,
+      side_threads: true,
+      remote_gui_plugins: false,
       todo: false,
     })
   }),
@@ -89,12 +97,16 @@ it.live("lets OPENCODE_FLAGS override config", () =>
       full_codemode: true,
       mcp_apps: false,
       sidebar_multi_select: false,
+      side_threads: false,
+      remote_gui_plugins: false,
       todo: false,
     })
     expect(off.body.data).toEqual({
       full_codemode: false,
       mcp_apps: true,
       sidebar_multi_select: true,
+      side_threads: true,
+      remote_gui_plugins: false,
       todo: false,
     })
   }),
@@ -103,6 +115,13 @@ it.live("lets OPENCODE_FLAGS override config", () =>
 it.live("only reports allowlisted flags", () =>
   Effect.gen(function* () {
     const result = yield* request({ channel: "dev", overrides: "all" })
-    expect(Object.keys(result.body.data)).toEqual(["full_codemode", "mcp_apps", "sidebar_multi_select", "todo"])
+    expect(Object.keys(result.body.data)).toEqual([
+      "full_codemode",
+      "mcp_apps",
+      "sidebar_multi_select",
+      "side_threads",
+      "remote_gui_plugins",
+      "todo",
+    ])
   }),
 )

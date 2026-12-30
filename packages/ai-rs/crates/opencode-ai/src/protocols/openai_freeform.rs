@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::protocols::prepare::tools_update;
 use crate::protocols::shared::flatten_tools;
 use crate::schema::options::{FreeformFormat, NativeMetadata};
-use crate::schema::request::Request;
+use crate::schema::request::TextRequest;
 use crate::schema::tools::{Freeform, ToolDefinition};
 
 /// Prefix line for optional non-string parameters on a custom tool call.
@@ -87,7 +87,7 @@ pub fn resolve(tool: &ToolDefinition, formats: &[FreeformFormat]) -> Option<Cust
         .iter()
         .filter_map(|f| value_rule(&f.schema))
         .collect();
-    if rules.len() != fields.len() || (!lark && !matches!(freeform, Freeform::Text)) {
+    if rules.len() != fields.len() || (!lark && !matches!(freeform, Freeform::Text { .. })) {
         return None;
     }
 
@@ -105,7 +105,7 @@ pub fn resolve(tool: &ToolDefinition, formats: &[FreeformFormat]) -> Option<Cust
 }
 
 /// Resolve all custom tools in `request`, including ones added mid-conversation, keyed by flattened tool name.
-pub fn tools(request: &Request) -> BTreeMap<String, CustomToolSpec> {
+pub fn tools(request: &TextRequest) -> BTreeMap<String, CustomToolSpec> {
     let caps = request.model.capabilities();
     let formats = caps
         .freeform_tools
@@ -142,12 +142,12 @@ pub fn grammar(custom: &CustomToolSpec) -> Option<CustomGrammar> {
         });
     }
     match &custom.format {
-        Freeform::Text => None,
-        Freeform::Regex { pattern } => Some(CustomGrammar {
+        Freeform::Text { .. } => None,
+        Freeform::Regex { pattern, .. } => Some(CustomGrammar {
             syntax: "regex",
             definition: pattern.clone(),
         }),
-        Freeform::Lark { grammar } => Some(CustomGrammar {
+        Freeform::Lark { grammar, .. } => Some(CustomGrammar {
             syntax: "lark",
             definition: grammar.clone(),
         }),
@@ -390,11 +390,11 @@ fn describe(field: &str, fields: &[OptionField]) -> String {
 
 fn line_grammar(fields: &[OptionField], rules: &[String], format: &Freeform) -> String {
     let body = match format {
-        Freeform::Text => "ff_body",
+        Freeform::Text { .. } => "ff_body",
         Freeform::Regex { .. } | Freeform::Lark { .. } => "fb_start",
     };
     let plain = match format {
-        Freeform::Text => "ff_plain",
+        Freeform::Text { .. } => "ff_plain",
         Freeform::Regex { .. } | Freeform::Lark { .. } => body,
     };
     let has_req = fields.iter().any(|f| f.required);
@@ -422,14 +422,14 @@ fn line_grammar(fields: &[OptionField], rules: &[String], format: &Freeform) -> 
         format!("ff_pair: {}", pairs.join(" | ")),
     ];
     match format {
-        Freeform::Text => {
+        Freeform::Text { .. } => {
             lines.push("ff_body: /[\\s\\S]+/".into());
             lines.push(format!("ff_plain: /{}/", not_starting_with(PREFIX)));
         }
-        Freeform::Regex { pattern } => {
+        Freeform::Regex { pattern, .. } => {
             lines.push(format!("fb_start: /{}/", escape_lark_regex(pattern)));
         }
-        Freeform::Lark { grammar } => {
+        Freeform::Lark { grammar, .. } => {
             lines.push(rename_lark_start(grammar));
         }
     }
@@ -533,7 +533,7 @@ mod tests {
                 "required": ["code"]
             }),
         )
-        .freeform(format)
+        .freeform(format.field("code"))
     }
 
     #[test]
@@ -603,7 +603,7 @@ mod tests {
             ToolDefinition::new("patch", "Patch", schema.clone()).freeform(Freeform::text());
         let replaced = ToolDefinition::new("run", "Run JSON", schema);
 
-        let mut request = Request::prompt(model, "hi");
+        let mut request = TextRequest::prompt(model, "hi");
         request.tools = vec![initial.into()];
         request.messages.push(Message::System(SystemMessage {
             content: Vec::new(),
