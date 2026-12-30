@@ -233,6 +233,8 @@ jobs:
     needs: [build-macos, build-linux, build-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      OPENCODE_RUNE_VERSION: "0.0.0-dev-1608.${{ github.run_number }}"
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
